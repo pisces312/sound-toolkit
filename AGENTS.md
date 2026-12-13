@@ -1,4 +1,4 @@
-# Pisces Tools
+# Sound Toolkit
 
 - Keep modules usable on the JVM without the Android SDK.
 - Run `./gradlew test` for changes. Use `gradlew.bat` on Windows.

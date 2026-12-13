@@ -11,5 +11,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "pisces-tools"
+rootProject.name = "sound-toolkit"
 include(":soundscape", ":soundscape-noise")

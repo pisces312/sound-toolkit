@@ -1,6 +1,8 @@
 # Sound Toolkit
 
-Kotlin/JVM utilities for sound generation, PCM mixing, music discovery, rhythm charts, score export and sound postcards.
+Reusable Kotlin/JVM libraries extracted from [PiscesPlayer](https://github.com/pisces312/PiscesPlayer) for sound synthesis, PCM mixing, music discovery, rhythm charts, MIDI and score export, stem separation, music transcription and sound postcards.
+
+## Modules
 
 The source code is licensed by module.
 
@@ -21,13 +23,31 @@ synthesis notice](soundscape-noise/NOTICE) for its separate provenance.
 The Serendipity composer, input types and tests originated in PiscesPlayer
 [commit `6e4a944b5`](https://github.com/pisces312/PiscesPlayer/commit/6e4a944b59a87b5d3d4ac62dc653f06764572582).
 
-Build and test with JDK 25 using `./gradlew build` or `gradlew.bat build`.
-Modules target JVM 21. The Java and Kotlin builds run without an Android SDK.
+## Build and use from source
 
-For source use in another Gradle project, add `includeBuild("path/to/sound-toolkit")`
-in its settings and declare `implementation("io.github.pisces312:soundscape:0.1.0")`.
-Applications that use the GPL noise generator can also add
-`implementation("io.github.pisces312:soundscape-noise:0.1.0")`.
+Use JDK 25 to run `./gradlew build` or `gradlew.bat build` on Windows.
+The modules target JVM 21 and build without an Android SDK.
+
+Add the checkout as a Gradle included build in the consumer's `settings.gradle.kts`.
+
+```kotlin
+includeBuild("path/to/sound-toolkit")
+```
+
+Declare the modules you use in the consumer's `build.gradle.kts`.
+
+```kotlin
+dependencies {
+    implementation("io.github.pisces312:soundscape:0.1.0")
+    implementation("io.github.pisces312:soundscape-noise:0.1.0")
+}
+```
+
+PiscesPlayer pins this repository at `tools/sound-toolkit` and uses seven of the
+eight modules through its Gradle included build. Sound postcard generation is
+available to library consumers independently.
+
+## API examples
 
 For Serendipity, declare `implementation("io.github.pisces312:serendipity:0.1.0")`
 and pass a `SerendipityContext` to `SerendipityPromptComposer.compose(context, variant)`.
@@ -81,3 +101,8 @@ with a vocal-stem WAV, or `inferOriginalPitches` and `Transkun.run` with decoded
 16-bit PCM to obtain note or piano pedal events. The caller owns input files,
 model downloads and the conversion of events to scores. For PCM and output
 decoding without ONNX Runtime, depend on `inference-core` directly.
+
+## Release assets
+
+- The [Transkun V2 2.0.1 model release](https://github.com/pisces312/sound-toolkit/releases/tag/model-transkun-2.0.1-16s) mirrors the 16-second ONNX model package and its MIT license.
+- The [standalone Android runtime release](https://github.com/pisces312/sound-toolkit/releases/tag/engine-ort-1.27.0-r2) contains historical companion APKs and their corresponding source. Current PiscesPlayer builds bundle ONNX Runtime and the private inference service in the player APK. Feature models continue to be downloaded or imported on demand.

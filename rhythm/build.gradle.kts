@@ -2,6 +2,7 @@ plugins {
     kotlin("jvm")
     kotlin("plugin.serialization")
     `java-library`
+    `java-test-fixtures`
 }
 
 java {
@@ -18,6 +19,7 @@ kotlin {
 dependencies {
     api("org.jetbrains.kotlinx:kotlinx-serialization-core:1.11.0")
     testImplementation("junit:junit:4.13.2")
+    testImplementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.11.0")
 }
 
 tasks.processResources {

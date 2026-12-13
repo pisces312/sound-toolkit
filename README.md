@@ -9,7 +9,7 @@ The source code is licensed by module.
 | `soundscape` | Mix stereo float PCM from caller-supplied `TrackSource` objects | [Apache-2.0](LICENSE) |
 | `soundscape-noise` | Generate white, pink, brown and deep brown noise as a track source | [GPL-3.0-or-later](soundscape-noise/LICENSE) |
 | `serendipity` | Compose an English playlist prompt from caller-supplied time, date, city, weather and activity | [Apache-2.0](LICENSE) |
-| `rhythm` | Read four-key tap charts, derive difficulties and judge timestamped input | [Apache-2.0](LICENSE) |
+| `rhythm` | Generate four-key tap charts from PCM, read beatmaps, derive difficulties and judge input | [Apache-2.0](LICENSE) |
 | `music` | Write MIDI and MusicXML scores, fingerprint MIDI files and estimate tempo from taps | [Apache-2.0](LICENSE) |
 | `postcard` | Plan a deterministic listening journey and compose bilingual postcard specifications | [Apache-2.0](LICENSE) |
 
@@ -37,6 +37,10 @@ Use `OsuManiaParser.parse` to read a four-key tap beatmap,
 `RhythmChartDeriver` to derive a difficulty from an existing chart, and
 `RhythmJudgementEngine` to score taps using song time in milliseconds.
 The chart model uses Kotlin serialization. The caller supplies playback time and input events.
+Pass decoded mono float PCM and the sample rate to `RhythmChartGenerator.analyze` to detect onsets and beat timing.
+Use `renderMaster` for a master chart or `generate` for a single difficulty. The caller owns PCM decoding.
+The DSP implementation and synthetic fixtures originated in PiscesPlayer commits
+`7b717a853` and `0865604cb` and follow the author's RhythmChartLab Python experiments.
 
 The module is original work by pisces312, based on the author's RhythmChartLab
 prototype and its Kotlin implementation in PiscesPlayer. The parser follows the

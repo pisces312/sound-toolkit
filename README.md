@@ -1,6 +1,6 @@
 # Sound Toolkit
 
-Kotlin/JVM utilities for sound generation, PCM mixing, music discovery, rhythm charts and score export.
+Kotlin/JVM utilities for sound generation, PCM mixing, music discovery, rhythm charts, score export and sound postcards.
 
 The source code is licensed by module.
 
@@ -11,6 +11,7 @@ The source code is licensed by module.
 | `serendipity` | Compose an English playlist prompt from caller-supplied time, date, city, weather and activity | [Apache-2.0](LICENSE) |
 | `rhythm` | Read four-key tap charts, derive difficulties and judge timestamped input | [Apache-2.0](LICENSE) |
 | `music` | Write MIDI and MusicXML scores, fingerprint MIDI files and estimate tempo from taps | [Apache-2.0](LICENSE) |
+| `postcard` | Plan a deterministic listening journey and compose bilingual postcard specifications | [Apache-2.0](LICENSE) |
 
 The mixer originated in PiscesPlayer commit `2130d7592`. See the [noise
 synthesis notice](soundscape-noise/NOTICE) for its separate provenance.
@@ -51,3 +52,16 @@ For music tools, declare `implementation("io.github.pisces312:music:0.1.0")`.
 The music tools are original work by pisces312 and originated in PiscesPlayer
 commits `c365620a6` (MusicXML), `b937c5007` (MIDI), `ffaf7f311` (chord models),
 `15394546c` (MIDI fingerprint), and `13b02a827` (tap tempo).
+
+For sound postcards, declare `implementation("io.github.pisces312:postcard:0.1.0")`.
+Pass a `SongFacts` snapshot, a completion timestamp in epoch milliseconds and a
+`ZoneId` to `JourneyPlanner.plan`. Pass the resulting `TripPlan` to
+`PostcardComposer.compose` with the same snapshot, timestamp and zone. The
+composer produces serializable `PostcardSpec` values with Chinese or English
+message and stamp text. `SongFactsAggregation` can derive song features from
+shared `rhythm` notes when available. The caller supplies playback events, stores
+the results and renders the cards.
+
+The generation core, bilingual content and golden fixtures are original work
+by pisces312 from the PiscesPlayer `feature/sound-postcard` branch, starting at
+`a3eb926fe` with frozen routes in `a02c75439` and bilingual content in `4db573063`.

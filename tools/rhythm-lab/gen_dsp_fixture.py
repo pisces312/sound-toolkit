@@ -29,6 +29,7 @@ import json
 import os
 import subprocess
 import sys
+from tempfile import TemporaryDirectory
 
 import numpy as np
 from scipy.io import wavfile
@@ -121,13 +122,16 @@ def load_reference(chartgen):
     directory = os.path.dirname(os.path.abspath(chartgen))
     if directory not in sys.path:
         sys.path.insert(0, directory)
-    import fourier_chartgen as reference
-    return reference
+    import fourier_chartgen
+    if hasattr(fourier_chartgen, "stft_mag"):
+        return fourier_chartgen.load_audio, fourier_chartgen
+    from rhythm_lab import dsp_core
+    return fourier_chartgen.load_audio, dsp_core
 
 
-def build_raw(reference, wav_path, lanes=4):
+def build_raw(load_audio, reference, wav_path, lanes=4):
     """Every detected onset, unquantized — the expectation for the master chart."""
-    samples, sr = reference.load_audio(wav_path)
+    samples, sr = load_audio(wav_path)
     spectrum = reference.stft_mag(samples)
     bands = reference.band_energy(spectrum)
     novelty = reference.novelty(bands)
@@ -169,23 +173,24 @@ def build_expected(chartgen, reference, wav_path):
         "raw": {},
         "difficulties": {},
     }
-    raw_notes = build_raw(reference, wav_path)
+    raw_notes = build_raw(*reference, wav_path)
     expected["raw"] = {"noteCount": len(raw_notes), "notes": raw_notes}
 
-    for name, div in DIFFICULTIES:
-        data = run_chartgen(chartgen, wav_path, div, OUT_DIR, name.lower())
-        expected["difficulties"][name] = {
-            "gridDiv": div,
-            "noteCount": len(data["notes"]),
-            "notes": [
-                {"t": round(float(note["t"]), 1), "lane": int(note["lane"])}
-                for note in data["notes"]
-            ],
-        }
-        # Every difficulty is generated with the same BPM, so the first one defines it.
-        if expected["bpm"] is None:
-            expected["bpm"] = round(float(data["bpm"]), 3)
-            expected["offsetMs"] = round(float(data["offset_ms"]), 1)
+    with TemporaryDirectory(prefix="rhythm-fixture-") as work_dir:
+        for name, div in DIFFICULTIES:
+            data = run_chartgen(chartgen, wav_path, div, work_dir, name.lower())
+            expected["difficulties"][name] = {
+                "gridDiv": div,
+                "noteCount": len(data["notes"]),
+                "notes": [
+                    {"t": round(float(note["t"]), 1), "lane": int(note["lane"])}
+                    for note in data["notes"]
+                ],
+            }
+            # Every difficulty is generated with the same BPM, so the first one defines it.
+            if expected["bpm"] is None:
+                expected["bpm"] = round(float(data["bpm"]), 3)
+                expected["offsetMs"] = round(float(data["offset_ms"]), 1)
     return expected
 
 
@@ -193,7 +198,9 @@ def generate_one(chartgen, reference, stem, synth_kwargs, check_only):
     wav_path = os.path.join(OUT_DIR, f"{stem}.wav")
     expected_path = os.path.join(OUT_DIR, f"{stem}.expected.json")
 
-    if not check_only or not os.path.isfile(wav_path):
+    if check_only and not os.path.isfile(wav_path):
+        sys.exit(f"{wav_path} missing; run without --check first")
+    if not check_only:
         wavfile.write(wav_path, SR, synth(**synth_kwargs))
         print(f"wav      : {wav_path}")
 
@@ -217,12 +224,6 @@ def generate_one(chartgen, reference, stem, synth_kwargs, check_only):
     for name, block in expected["difficulties"].items():
         print(f"  {name:6s} div={block['gridDiv']}  {block['noteCount']} notes")
 
-    for name, _ in DIFFICULTIES:
-        for candidate in (f"{name.lower()}.osu", f"{name.lower()}.json"):
-            leftover = os.path.join(OUT_DIR, candidate)
-            if os.path.isfile(leftover):
-                os.remove(leftover)
-
 
 def main():
     parser = argparse.ArgumentParser()
@@ -235,7 +236,8 @@ def main():
     if not os.path.isfile(args.chartgen):
         sys.exit(f"reference generator not found: {args.chartgen}")
 
-    os.makedirs(OUT_DIR, exist_ok=True)
+    if not args.check:
+        os.makedirs(OUT_DIR, exist_ok=True)
     reference = load_reference(args.chartgen)
     for stem, synth_kwargs in FIXTURES:
         generate_one(args.chartgen, reference, stem, synth_kwargs, args.check)

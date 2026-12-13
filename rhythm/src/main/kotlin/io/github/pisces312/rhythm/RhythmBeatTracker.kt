@@ -25,7 +25,7 @@ import kotlin.math.sqrt
  * tracker followed a different lattice than requested (or the request itself is wrong), and a
  * single anchor at the requested rate is safer than the fitted one.
  */
-internal object RhythmBeatTracker {
+object RhythmBeatTracker {
 
     private const val BAND_COUNT = 64
     private const val DP_TIGHTNESS = 600.0

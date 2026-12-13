@@ -12,6 +12,8 @@ The source code is licensed by module.
 | `rhythm` | Generate four-key tap charts from PCM, read beatmaps, derive difficulties and judge input | [Apache-2.0](LICENSE) |
 | `music` | Write MIDI and MusicXML scores, fingerprint MIDI files and estimate tempo from taps | [Apache-2.0](LICENSE) |
 | `postcard` | Plan a deterministic listening journey and compose bilingual postcard specifications | [Apache-2.0](LICENSE) |
+| `inference-core` | Read PCM, separate stems with caller-supplied masks, and decode transcription results | [GPL-3.0-or-later](inference-core/LICENSE) |
+| `inference-onnx` | Run Spleeter, GAME, Basic Pitch, Transkun and piano-solo detection on decoded audio | [GPL-3.0-or-later](inference-core/LICENSE), [notices](inference-onnx/NOTICE) |
 
 The mixer originated in PiscesPlayer commit `2130d7592`. See the [noise
 synthesis notice](soundscape-noise/NOTICE) for its separate provenance.
@@ -69,3 +71,13 @@ the results and renders the cards.
 The generation core, bilingual content and golden fixtures are original work
 by pisces312 from the PiscesPlayer `feature/sound-postcard` branch, starting at
 `a3eb926fe` with frozen routes in `a02c75439` and bilingual content in `4db573063`.
+
+For ONNX inference, declare `implementation("io.github.pisces312:inference-onnx:0.1.0")`
+and add ONNX Runtime 1.27.0 for the host. Use `com.microsoft.onnxruntime:onnxruntime`
+on desktop JVMs or `com.microsoft.onnxruntime:onnxruntime-android` on Android.
+The caller supplies model files and decoded audio. Use `separateStems` with
+16-bit PCM from `separationPcm` and two WAV output streams. Use `inferVocalGame`
+with a vocal-stem WAV, or `inferOriginalPitches` and `Transkun.run` with decoded
+16-bit PCM to obtain note or piano pedal events. The caller owns input files,
+model downloads and the conversion of events to scores. For PCM and output
+decoding without ONNX Runtime, depend on `inference-core` directly.

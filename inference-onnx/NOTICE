@@ -1,0 +1,23 @@
+Sound Toolkit inference
+Copyright (c) pisces312
+
+The inference modules are distributed under GPL-3.0-or-later. The corresponding
+license is in inference-core/LICENSE.
+
+The Spleeter streaming and mask code, GAME integration, Basic Pitch integration,
+and piano-solo detector originated in PiscesPlayer commits d3baa2f85, bc6fa1c1a,
+202082f56 and 97807a4a7. The Transkun integration originated in f757a00f1.
+Commit 4cd81b209 extracted the shared code into a separate Android process.
+
+The Transkun Kotlin inference implementation adapts Transkun v2 by Yujia Yan
+(https://github.com/Yujia-Yan/Transkun), under the MIT license. See Transkun-LICENSE.
+
+ONNX Runtime is supplied by the consumer and is licensed under MIT
+(https://github.com/microsoft/onnxruntime/tree/v1.27.0).
+
+Model references: Deezer Spleeter (https://github.com/deezer/spleeter), OpenVPI GAME
+(https://github.com/openvpi/GAME), Spotify Basic Pitch (https://github.com/spotify/basic-pitch),
+Transkun (above), and GiantMIDI-Piano PianoSoloDetector
+(https://github.com/bytedance/GiantMIDI-Piano/tree/930d535a3882f301f7dd8b4c1389072e04989037).
+The modules include no weights. Model files carry their own terms. PiscesPlayer
+includes its separate attribution for the CC BY 4.0 piano-solo classifier.

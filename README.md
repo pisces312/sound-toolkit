@@ -1,6 +1,6 @@
 # Sound Toolkit
 
-Kotlin/JVM utilities for sound generation, PCM mixing, music discovery and rhythm charts.
+Kotlin/JVM utilities for sound generation, PCM mixing, music discovery, rhythm charts and score export.
 
 The source code is licensed by module.
 
@@ -10,6 +10,7 @@ The source code is licensed by module.
 | `soundscape-noise` | Generate white, pink, brown and deep brown noise as a track source | [GPL-3.0-or-later](soundscape-noise/LICENSE) |
 | `serendipity` | Compose an English playlist prompt from caller-supplied time, date, city, weather and activity | [Apache-2.0](LICENSE) |
 | `rhythm` | Read four-key tap charts, derive difficulties and judge timestamped input | [Apache-2.0](LICENSE) |
+| `music` | Write MIDI and MusicXML scores, fingerprint MIDI files and estimate tempo from taps | [Apache-2.0](LICENSE) |
 
 The mixer originated in PiscesPlayer commit `2130d7592`. See the [noise
 synthesis notice](soundscape-noise/NOTICE) for its separate provenance.
@@ -39,3 +40,14 @@ The chart model uses Kotlin serialization. The caller supplies playback time and
 The module is original work by pisces312, based on the author's RhythmChartLab
 prototype and its Kotlin implementation in PiscesPlayer. The parser follows the
 osu!mania beatmap format, and the judgement engine uses the ScoreV1 scoring formula.
+
+For music tools, declare `implementation("io.github.pisces312:music:0.1.0")`.
+
+- Pass a `MelodyScore` to `writeScoreMidi` for SMF bytes and playback positions,
+  or to `writeMelodyMusicXml` with a title and a caller-owned `Writer`.
+- Pass SMF bytes to `MidiFingerprint.analyze` for the musical fingerprint and duration.
+- Pass monotonic nanosecond timestamps to `TapTempo.tap` for BPM and the latest tap time.
+
+The music tools are original work by pisces312 and originated in PiscesPlayer
+commits `c365620a6` (MusicXML), `b937c5007` (MIDI), `ffaf7f311` (chord models),
+`15394546c` (MIDI fingerprint), and `13b02a827` (tap tempo).

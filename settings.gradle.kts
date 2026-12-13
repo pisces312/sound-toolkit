@@ -12,4 +12,4 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "sound-toolkit"
-include(":soundscape", ":soundscape-noise")
+include(":soundscape", ":soundscape-noise", ":serendipity")

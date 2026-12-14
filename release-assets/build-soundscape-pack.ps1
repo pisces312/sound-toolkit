@@ -217,9 +217,28 @@ $licenseText = (($header, ($lines -join "`n"), '') -join "`n") -replace "`r`n", 
 Copy-Item $LicensesOut (Join-Path $WorkDir 'SOUNDSCAPE_LICENSES.md')
 
 # ---------------------------------------------------------------------------
+# Write entries explicitly with forward slashes. .NET Framework's
+# ZipFile.CreateFromDirectory on Windows writes backslashes, which strict
+# zip-slip guards on Android reject.
+Add-Type -AssemblyName System.IO.Compression
 Add-Type -AssemblyName System.IO.Compression.FileSystem
-[System.IO.Compression.ZipFile]::CreateFromDirectory($WorkDir, $OutZip,
-    [System.IO.Compression.CompressionLevel]::NoCompression, $false)
+$zipStream = [System.IO.File]::Open($OutZip, [System.IO.FileMode]::CreateNew)
+try {
+    $archive = New-Object System.IO.Compression.ZipArchive($zipStream, [System.IO.Compression.ZipArchiveMode]::Create)
+    try {
+        foreach ($file in Get-ChildItem $WorkDir -Recurse -File | Sort-Object FullName) {
+            $entryName = $file.FullName.Substring($WorkDir.Length + 1) -replace '\\', '/'
+            [System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile(
+                $archive, $file.FullName, $entryName,
+                [System.IO.Compression.CompressionLevel]::NoCompression
+            ) | Out-Null
+        }
+    } finally {
+        $archive.Dispose()
+    }
+} finally {
+    $zipStream.Dispose()
+}
 
 $hash = (Get-FileHash $OutZip -Algorithm SHA256).Hash.ToLowerInvariant()
 $bytes = (Get-Item $OutZip).Length

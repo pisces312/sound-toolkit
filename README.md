@@ -8,7 +8,7 @@ The source code is licensed by module.
 
 | Module | API | License |
 | --- | --- | --- |
-| `soundscape` | Mix stereo float PCM from caller-supplied `TrackSource` objects | [Apache-2.0](LICENSE) |
+| `soundscape` | Mix stereo float PCM from caller-supplied `TrackSource` objects, including random-interval `EventClipSource` clip pools | [Apache-2.0](LICENSE) |
 | `soundscape-noise` | Generate white, pink, brown and deep brown noise as a track source | [GPL-3.0-or-later](soundscape-noise/LICENSE) |
 | `serendipity` | Compose an English playlist prompt from caller-supplied time, date, city, weather and activity | [Apache-2.0](LICENSE) |
 | `rhythm` | Generate four-key tap charts from PCM, read beatmaps, derive difficulties and judge input | [Apache-2.0](LICENSE) |
@@ -124,5 +124,6 @@ The car lyrics code originated in PiscesPlayer commits `dbd684f20` (playback),
 ## Release assets
 
 - The [classical MIDI collection](https://github.com/pisces312/sound-toolkit/releases/tag/assets-classical-v1) contains 1,032 Mutopia Project tracks for PiscesPlayer. The 880 Public Domain tracks and 152 Creative Commons Attribution tracks retain their individual licensing. See the [track credits, licenses, and MIDI metadata changes](release-assets/CLASSICAL_LICENSES.md).
+- The [sleep soundscape pack](https://github.com/pisces312/sound-toolkit/releases/tag/assets-soundscape-v1) contains 7 ambient loops and 7 random-interval event groups (45 clips) derived from `awr1001/natures-music-android` under CC BY 4.0. Rebuild with `release-assets/build-soundscape-pack.ps1`; see [attribution and source mapping](release-assets/SOUNDSCAPE_LICENSES.md).
 - The [Transkun V2 2.0.1 model release](https://github.com/pisces312/sound-toolkit/releases/tag/model-transkun-2.0.1-16s) mirrors the 16-second ONNX model package and its MIT license.
 - The [standalone Android runtime release](https://github.com/pisces312/sound-toolkit/releases/tag/engine-ort-1.27.0-r2) contains historical companion APKs and their corresponding source. Current PiscesPlayer builds bundle ONNX Runtime and the private inference service in the player APK. Feature models continue to be downloaded or imported on demand.

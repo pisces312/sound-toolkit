@@ -123,5 +123,6 @@ The car lyrics code originated in PiscesPlayer commits `dbd684f20` (playback),
 
 ## Release assets
 
+- The [classical MIDI collection](https://github.com/pisces312/sound-toolkit/releases/tag/assets-classical-v1) contains 1,032 Mutopia Project tracks for PiscesPlayer. The 880 Public Domain tracks and 152 Creative Commons Attribution tracks retain their individual licensing. See the [track credits, licenses, and MIDI metadata changes](release-assets/CLASSICAL_LICENSES.md).
 - The [Transkun V2 2.0.1 model release](https://github.com/pisces312/sound-toolkit/releases/tag/model-transkun-2.0.1-16s) mirrors the 16-second ONNX model package and its MIT license.
 - The [standalone Android runtime release](https://github.com/pisces312/sound-toolkit/releases/tag/engine-ort-1.27.0-r2) contains historical companion APKs and their corresponding source. Current PiscesPlayer builds bundle ONNX Runtime and the private inference service in the player APK. Feature models continue to be downloaded or imported on demand.

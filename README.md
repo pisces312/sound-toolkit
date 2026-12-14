@@ -16,6 +16,8 @@ The source code is licensed by module.
 | `postcard` | Plan a deterministic listening journey and compose bilingual postcard specifications | [Apache-2.0](LICENSE) |
 | `inference-core` | Read PCM, separate stems with caller-supplied masks, and decode transcription results | [GPL-3.0-or-later](inference-core/LICENSE) |
 | `inference-onnx` | Run Spleeter, GAME, Basic Pitch, Transkun and piano-solo detection on decoded audio | [GPL-3.0-or-later](inference-core/LICENSE), [notices](inference-onnx/NOTICE) |
+| `car-lyrics` | Convert synced lyrics into timed title cues for a head unit | [GPL-3.0-or-later](car-lyrics/LICENSE) |
+| `car-lyrics-android` | Publish timed lyrics through a Media3 session while Bluetooth A2DP is available | [GPL-3.0-or-later](car-lyrics/LICENSE) |
 
 The mixer originated in PiscesPlayer commit `2130d7592`. See the [noise
 synthesis notice](soundscape-noise/NOTICE) for its separate provenance.
@@ -26,7 +28,9 @@ The Serendipity composer, input types and tests originated in PiscesPlayer
 ## Build and use from source
 
 Use JDK 25 to run `./gradlew build` or `gradlew.bat build` on Windows.
-The modules target JVM 21 and build without an Android SDK.
+Modules target JVM 21. The root Java and Kotlin build runs without an Android SDK.
+The separate build in `android/` requires Android SDK 37 and can be tested with
+`./gradlew -p android test` or `gradlew.bat -p android test`.
 
 Add the checkout as a Gradle included build in the consumer's `settings.gradle.kts`.
 
@@ -101,6 +105,21 @@ with a vocal-stem WAV, or `inferOriginalPitches` and `Transkun.run` with decoded
 16-bit PCM to obtain note or piano pedal events. The caller owns input files,
 model downloads and the conversion of events to scores. For PCM and output
 decoding without ONNX Runtime, depend on `inference-core` directly.
+
+For Bluetooth car lyrics, add `includeBuild("path/to/sound-toolkit/android")` in
+your Gradle settings and declare `implementation("io.github.pisces312:car-lyrics-android:0.1.0")`.
+The Android build includes the JVM cue module. Wrap the session player in
+`LyricTitlePlayer` as its outermost wrapper. Give `CarLyricTitleController` a
+main-thread session scope, settings flows, a lyric loader returning `CarLyrics`,
+and a route check such as `CarLyricTitleOutputMonitor::isActive`. Start both and
+signal the controller on route changes. Call `onPlayerReplaced()` after swapping
+session players. Stop the monitor and cancel the scope at session teardown.
+For cue splitting alone, use `io.github.pisces312:car-lyrics:0.1.0` and
+`buildLyricCues` with caller-supplied `TimedLyricLine` values.
+
+The car lyrics code originated in PiscesPlayer commits `dbd684f20` (playback),
+`77e0e196b` (title columns and AVRCP updates), `20784f190` (blank markers), and
+`fe503feaa` (instrumental placeholders).
 
 ## Release assets
 

@@ -103,6 +103,121 @@ fun writeScoreMidi(
     return ScoreMidi(bytes.toByteArray(), measurePositions, elapsed.toMidiMilliseconds())
 }
 
+/**
+ * Writes the written notation as a Standard MIDI File (Type 1) for external editors:
+ * a conductor track (title, time/key signatures and tempo map), one track per written
+ * staff with ties resolved independently per voice, pedal CCs on each staff channel,
+ * and optionally the generated chord accompaniment.
+ */
+fun writeMelodyScoreMidi(
+    title: String,
+    score: MelodyScore,
+    includeAccompaniment: Boolean = false,
+    pattern: AccompanimentPattern = AccompanimentPattern.BLOCK,
+    transpose: Int = 0,
+): ByteArray {
+    require(transpose in -12..12)
+    val tempos = mutableListOf<MidiMessage>()
+    var end = 0
+    for (measure in score.measures) {
+        for (span in measure.tempoSpans()) {
+            val micros = span.micros
+            tempos.add(MidiMessage(end + span.start, byteArrayOf(
+                0xFF.toByte(), 0x51, 3, (micros shr 16).toByte(), (micros shr 8).toByte(), micros.toByte(),
+            )))
+        }
+        end += measure.ticks * MIDI_SCALE
+    }
+    val conductor = buildList {
+        add(MidiMessage(0, midiText(0x03, title)))
+        add(MidiMessage(0, if (score.compound) {
+            byteArrayOf(0xFF.toByte(), 0x58, 4, 6, 3, 36, 8)
+        } else {
+            byteArrayOf(0xFF.toByte(), 0x58, 4, score.beatsPerBar.toByte(), 2, 24, 8)
+        }))
+        score.key?.let { key ->
+            add(MidiMessage(0, byteArrayOf(
+                0xFF.toByte(), 0x59, 2, melodyFifths(key).toByte(), (if (key.minor) 1 else 0).toByte(),
+            )))
+        }
+        addAll(tempos)
+    }
+    val twoStaves = score.originalAudio
+    val staves = if (twoStaves) listOf(0, 1) else listOf(0)
+    val tracks = buildList {
+        add(conductor)
+        for (staff in staves) {
+            val channel = staff
+            val name = when {
+                !twoStaves && score.piano -> "Piano"
+                !twoStaves && score.originalAudio -> "Original audio"
+                !twoStaves -> "Melody"
+                score.piano && staff == 0 -> "Piano RH"
+                score.piano -> "Piano LH"
+                staff == 0 -> "Original audio RH"
+                else -> "Original audio LH"
+            }
+            val pedals = score.pedals.flatMap { pedal ->
+                val from = pedal.from * MIDI_SCALE
+                val to = pedal.to * MIDI_SCALE
+                if (to <= from) emptyList() else listOf(
+                    MidiMessage(from, byteArrayOf((0xB0 + channel).toByte(), pedal.control.toByte(), 127)),
+                    MidiMessage(to, byteArrayOf((0xB0 + channel).toByte(), pedal.control.toByte(), 0)),
+                )
+            }
+            val notes = noteTrack(writtenStaffTones(score, staff), 0, channel, transpose)
+            add((listOf(MidiMessage(0, midiText(0x03, name))) + pedals + notes)
+                .sortedWith(compareBy({ it.tick }, { it.bytes[0] }, { it.bytes[1] })))
+        }
+        if (includeAccompaniment && !score.originalAudio) {
+            val channel = staves.size
+            val notes = noteTrack(accompanimentTones(score, pattern), 0, channel, transpose)
+            add((listOf(MidiMessage(0, midiText(0x03, "Accompaniment"))) + notes).sortedBy { it.tick })
+        }
+    }
+    val bytes = ByteArrayOutputStream()
+    DataOutputStream(bytes).use { output ->
+        output.writeBytes("MThd")
+        output.writeInt(6)
+        output.writeShort(1)
+        output.writeShort(tracks.size)
+        output.writeShort(MIDI_PPQ)
+        tracks.forEach { output.track(it, end) }
+    }
+    return bytes.toByteArray()
+}
+
+private fun writtenStaffTones(score: MelodyScore, staff: Int): List<MidiTone> = buildList {
+    val attacksByVoice = mutableMapOf<Int, IntArray>()
+    var start = 0
+    for (measure in score.measures) {
+        val events = if (staff == 0) measure.events else measure.bassEvents
+        for (event in events.sortedBy { it.tick }) {
+            val tick = start + event.tick
+            val release = tick + event.ticks
+            val attacks = attacksByVoice.getOrPut(event.voice) { IntArray(128) }
+            fun addTone(pitch: Int, tieStart: Boolean, tieStop: Boolean, velocity: Int) {
+                if (!tieStop) attacks[pitch] = tick
+                if (!tieStart) add(MidiTone(attacks[pitch], release, pitch, velocity.coerceAtLeast(1)))
+            }
+            event.pitch?.let { addTone(it, event.tieStart, event.tieStop, event.velocity) }
+            event.chord.forEach { addTone(it.pitch, it.tieStart, it.tieStop, it.velocity) }
+        }
+        start += measure.ticks
+    }
+}
+
+private fun midiText(type: Int, text: String): ByteArray {
+    val clean = text.filter { it.code >= 32 && it.code != 127 }.take(120)
+    val payload = clean.toByteArray(Charsets.UTF_8)
+    val out = ByteArrayOutputStream()
+    out.write(0xFF)
+    out.write(type)
+    out.delta(payload.size)
+    out.write(payload)
+    return out.toByteArray()
+}
+
 private data class TempoSpan(val start: Int, val end: Int, val micros: Int) {
     val durationScaled get() = (end - start).toLong() * micros
 }
@@ -218,9 +333,10 @@ private fun DataOutputStream.track(events: List<MidiMessage>, end: Int) {
     val data = ByteArrayOutputStream()
     var previous = 0
     for (event in events) {
-        data.delta(event.tick - previous)
+        val tick = event.tick.coerceIn(previous, end)
+        data.delta(tick - previous)
         data.write(event.bytes)
-        previous = event.tick
+        previous = tick
     }
     data.delta(end - previous)
     data.write(byteArrayOf(0xFF.toByte(), 0x2F, 0))

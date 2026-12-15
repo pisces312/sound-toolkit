@@ -74,8 +74,10 @@ osu!mania beatmap format, and the judgement engine uses the ScoreV1 scoring form
 
 For music tools, declare `implementation("io.github.pisces312:music:0.1.0")`.
 
-- Pass a `MelodyScore` to `writeScoreMidi` for SMF bytes and playback positions,
-  or to `writeMelodyMusicXml` with a title and a caller-owned `Writer`.
+- Pass a `MelodyScore` to `writeScoreMidi` for audition SMF bytes and playback positions,
+  to `writeMelodyScoreMidi` with a title for an SMF Type 1 export (conductor metadata,
+  per-staff tracks and optional chord accompaniment), or to `writeMelodyMusicXml`
+  with a title and a caller-owned `Writer`.
 - Pass SMF bytes to `MidiFingerprint.analyze` for the musical fingerprint and duration.
 - Pass monotonic nanosecond timestamps to `TapTempo.tap` for BPM and the latest tap time.
 

@@ -25,6 +25,15 @@ class RhythmGenerationException(message: String) : Exception(message)
 /** Percentiles the master stores absolute loudness cutoffs for; the derive sheet offers exactly these. */
 internal val RMS_PERCENTILES = listOf(25, 40)
 
+/** Timing and tempo of the analyzed audio before notes or difficulty are selected. */
+data class RhythmBeatGrid(
+    val timing: List<RhythmTimingPoint>,
+    val classicTiming: List<RhythmTimingPoint>,
+    val detectedBpm: Double,
+    val usedBpm: Double,
+    val octaveCorrection: Double,
+)
+
 /**
  * Result of the expensive half of the pipeline: every difficulty-independent stage, the tempo and
  * both beat grids a master stores.
@@ -59,6 +68,9 @@ class DspAnalysis internal constructor(
     val peakCount: Int,
     private val startedAtMs: Long,
 ) {
+    val beatGrid: RhythmBeatGrid
+        get() = RhythmBeatGrid(timing, classicTiming, detectedBpm, usedBpm, octaveCorrection)
+
     fun diagnostics(noteCount: Int): DspDiagnostics = DspDiagnostics(
         detectedBpm = detectedBpm,
         usedBpm = usedBpm,
@@ -116,6 +128,20 @@ object RhythmChartGenerator {
         sampleRate: Int,
         durationMs: Int,
         params: RhythmAnalysisParams = RhythmAnalysisParams(),
+        onProgress: (Float) -> Unit = {},
+        isCancelled: () -> Boolean = { false },
+    ): DspAnalysis = analyze(pcmMono, sampleRate, durationMs, params, null, onProgress, isCancelled)
+
+    /**
+     * Reuses an optional grid for the same source and timing parameters. Onset and loudness
+     * evidence still comes from the supplied PCM.
+     */
+    fun analyze(
+        pcmMono: FloatArray,
+        sampleRate: Int,
+        durationMs: Int,
+        params: RhythmAnalysisParams,
+        cachedBeatGrid: RhythmBeatGrid?,
         onProgress: (Float) -> Unit = {},
         isCancelled: () -> Boolean = { false },
     ): DspAnalysis {
@@ -216,61 +242,64 @@ object RhythmChartGenerator {
             onsetLowRatio[index] = if (total > 0.0) (low / total).toFloat() else 0f
         }
 
-        // --- 5. tempo: autocorrelation + octave arbitration ---
-        val detectedBpm = estimateBpm(novn, fps, frameCount)
-        val octaveCorrection: Double
-        val usedBpm: Double
-        if (params.bpmOverride != null && params.bpmOverride > 0.0) {
-            usedBpm = params.bpmOverride
-            octaveCorrection = 1.0
-        } else {
-            if (!detectedBpm.isFinite() || detectedBpm <= 0.0) {
-                throw RhythmGenerationException("Unable to detect the tempo; set the BPM manually")
-            }
-            octaveCorrection = chooseOctave(novn, frameCount, detectedBpm, fps)
-            // The autocorrelation peak is broad: its parabolic fit is only good to ~0.3%, and
-            // 0.3% slips a whole beat over ~100s, so the grid drifts in and out of sync with
-            // the music ("sometimes right, sometimes fast"). The beat-frequency phase
-            // integrates over the whole song, so refine the period against it.
-            usedBpm = refineTempo(novn, frameCount, fps, detectedBpm * octaveCorrection)
-        }
-        onProgress(0.93f)
-
-        val beatMs = 60_000.0 / usedBpm
-
-        // --- 6. beat grid: both variants are produced so the master can offer either ---
-        // The classic grid is cheap (comb-fold phase); the tracked grid is the expensive half.
-        val classicTiming = listOf(
-            classicTimingPoint(
-                novn = novn,
-                fps = fps,
-                frameCount = frameCount,
-                usedBpm = usedBpm,
-                hopMs = hopMs,
-                onsetFrames = onsetFrames,
-                onsetStrength = onsetStrength,
-                onsetCount = onsetCount,
-                sampleRate = sampleRate,
-                extraOffsetMs = params.extraOffsetMs,
-            ),
-        )
-        // The peak list is the phase evidence for the grid's beat-vs-offbeat arbitration.
         val evidenceTimesMs = DoubleArray(onsetCount) { frameToMs(onsetFrames[it], sampleRate) }
-        val trackedTiming = RhythmBeatTracker.estimateTiming(
-            pcmMono = pcmMono,
-            sampleRate = sampleRate,
-            chartBpm = usedBpm,
-            durationMs = totalMs,
-            extraOffsetMs = params.extraOffsetMs,
-            onsetTimesMs = evidenceTimesMs,
-            onsetStrengths = onsetStrength.copyOf(onsetCount),
-            onProgress = { onProgress(0.93f + 0.03f * it) },
-            isCancelled = isCancelled,
-        ).timing
-        val timing = if (params.bpmOverride != null && params.bpmOverride > 0.0) {
-            listOf(RhythmTimingPoint(trackedTiming.first().timeMs, beatMs))
-        } else {
-            trackedTiming
+        val beatGrid = cachedBeatGrid ?: run {
+            // --- 5. tempo: autocorrelation + octave arbitration ---
+            val detectedBpm = estimateBpm(novn, fps, frameCount)
+            val octaveCorrection: Double
+            val usedBpm: Double
+            if (params.bpmOverride != null && params.bpmOverride > 0.0) {
+                usedBpm = params.bpmOverride
+                octaveCorrection = 1.0
+            } else {
+                if (!detectedBpm.isFinite() || detectedBpm <= 0.0) {
+                    throw RhythmGenerationException("Unable to detect the tempo; set the BPM manually")
+                }
+                octaveCorrection = chooseOctave(novn, frameCount, detectedBpm, fps)
+                // The autocorrelation peak is broad: its parabolic fit is only good to ~0.3%, and
+                // 0.3% slips a whole beat over ~100s, so the grid drifts in and out of sync with
+                // the music ("sometimes right, sometimes fast"). The beat-frequency phase
+                // integrates over the whole song, so refine the period against it.
+                usedBpm = refineTempo(novn, frameCount, fps, detectedBpm * octaveCorrection)
+            }
+            onProgress(0.93f)
+
+            val beatMs = 60_000.0 / usedBpm
+
+            // --- 6. beat grid: both variants are produced so the master can offer either ---
+            // The classic grid is cheap (comb-fold phase); the tracked grid is the expensive half.
+            val classicTiming = listOf(
+                classicTimingPoint(
+                    novn = novn,
+                    fps = fps,
+                    frameCount = frameCount,
+                    usedBpm = usedBpm,
+                    hopMs = hopMs,
+                    onsetFrames = onsetFrames,
+                    onsetStrength = onsetStrength,
+                    onsetCount = onsetCount,
+                    sampleRate = sampleRate,
+                    extraOffsetMs = params.extraOffsetMs,
+                ),
+            )
+            // The peak list is the phase evidence for the grid's beat-vs-offbeat arbitration.
+            val trackedTiming = RhythmBeatTracker.estimateTiming(
+                pcmMono = pcmMono,
+                sampleRate = sampleRate,
+                chartBpm = usedBpm,
+                durationMs = totalMs,
+                extraOffsetMs = params.extraOffsetMs,
+                onsetTimesMs = evidenceTimesMs,
+                onsetStrengths = onsetStrength.copyOf(onsetCount),
+                onProgress = { onProgress(0.93f + 0.03f * it) },
+                isCancelled = isCancelled,
+            ).timing
+            val timing = if (params.bpmOverride != null && params.bpmOverride > 0.0) {
+                listOf(RhythmTimingPoint(trackedTiming.first().timeMs, beatMs))
+            } else {
+                trackedTiming
+            }
+            RhythmBeatGrid(timing, classicTiming, detectedBpm, usedBpm, octaveCorrection)
         }
         if (isCancelled()) throw CancellationException("Chart generation cancelled")
 
@@ -297,14 +326,14 @@ object RhythmChartGenerator {
             onsetBands = onsetBands.copyOf(onsetCount),
             onsetRms = onsetRms,
             onsetLowRatio = onsetLowRatio.copyOf(onsetCount),
-            timing = timing,
-            classicTiming = classicTiming,
+            timing = beatGrid.timing,
+            classicTiming = beatGrid.classicTiming,
             rmsThresholds = rmsThresholds,
-            beatMs = beatMs,
+            beatMs = 60_000.0 / beatGrid.usedBpm,
             durationMs = totalMs,
-            detectedBpm = detectedBpm,
-            usedBpm = usedBpm,
-            octaveCorrection = octaveCorrection,
+            detectedBpm = beatGrid.detectedBpm,
+            usedBpm = beatGrid.usedBpm,
+            octaveCorrection = beatGrid.octaveCorrection,
             peakCount = onsetCount,
             startedAtMs = startedAt,
         )

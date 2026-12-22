@@ -120,6 +120,70 @@ object RhythmChartGenerator {
         isCancelled: () -> Boolean = { false },
     ): DspAnalysis {
         val startedAt = System.currentTimeMillis()
+        val beats = analyzeBeats(pcmMono, sampleRate, durationMs, params, true, onProgress, isCancelled)
+
+        // Derivation needs thresholds from the full envelope, not just the onset set.
+        val (rmsTimes, rmsValues) = rmsEnvelope(pcmMono, sampleRate, RMS_WINDOW_MS)
+        val onsetRms = FloatArray(beats.onsetTimesMs.size) { index ->
+            interpolate(beats.onsetTimesMs[index], rmsTimes, rmsValues).toFloat()
+        }
+        val rmsThresholds = RMS_PERCENTILES.map { cutoff ->
+            RhythmRmsThreshold(cutoff, percentile(rmsValues, cutoff / 100.0).toFloat())
+        }
+        onProgress(0.97f)
+
+        return DspAnalysis(
+            onsetTimesMs = beats.onsetTimesMs,
+            onsetStrength = beats.onsetStrength,
+            onsetBands = beats.onsetBands,
+            onsetRms = onsetRms,
+            onsetLowRatio = beats.onsetLowRatio,
+            timing = beats.timing,
+            classicTiming = beats.classicTiming,
+            rmsThresholds = rmsThresholds,
+            beatMs = beats.beatMs,
+            durationMs = beats.durationMs,
+            detectedBpm = beats.detectedBpm,
+            usedBpm = beats.usedBpm,
+            octaveCorrection = beats.octaveCorrection,
+            peakCount = beats.onsetTimesMs.size,
+            startedAtMs = startedAt,
+        )
+    }
+
+    /** Returns the same tracked beat grid as [analyze], skipping master chart evidence. */
+    fun analyzeTiming(
+        pcmMono: FloatArray,
+        sampleRate: Int,
+        durationMs: Int,
+        params: RhythmAnalysisParams = RhythmAnalysisParams(),
+        isCancelled: () -> Boolean = { false },
+    ): List<RhythmTimingPoint> =
+        analyzeBeats(pcmMono, sampleRate, durationMs, params, false, {}, isCancelled).timing
+
+    private class BeatAnalysis(
+        val onsetTimesMs: DoubleArray,
+        val onsetStrength: FloatArray,
+        val onsetBands: IntArray,
+        val onsetLowRatio: FloatArray,
+        val timing: List<RhythmTimingPoint>,
+        val classicTiming: List<RhythmTimingPoint>,
+        val beatMs: Double,
+        val durationMs: Int,
+        val detectedBpm: Double,
+        val usedBpm: Double,
+        val octaveCorrection: Double,
+    )
+
+    private fun analyzeBeats(
+        pcmMono: FloatArray,
+        sampleRate: Int,
+        durationMs: Int,
+        params: RhythmAnalysisParams,
+        keepMasterEvidence: Boolean,
+        onProgress: (Float) -> Unit,
+        isCancelled: () -> Boolean,
+    ): BeatAnalysis {
         require(sampleRate > 0) { "sampleRate must be positive" }
         val totalMs = if (durationMs > 0) durationMs else pcmMono.size * 1000 / sampleRate
 
@@ -128,7 +192,7 @@ object RhythmChartGenerator {
             pcmMono = pcmMono,
             sampleRate = sampleRate,
             bandCount = N_BANDS,
-            keepBands = true,
+            keepBands = keepMasterEvidence,
             onProgress = { onProgress(0.80f + 0.05f * it) },
             isCancelled = isCancelled,
         )
@@ -185,8 +249,8 @@ object RhythmChartGenerator {
 
         // Dominant band per onset, resolved once here so the render stage can drop the band
         // matrix. Identical to reading band[frame * N_BANDS + i] at render time.
-        val onsetBands = IntArray(onsetCount)
-        for (index in 0 until onsetCount) {
+        val masterOnsetCount = if (keepMasterEvidence) onsetCount else 0
+        val onsetBands = IntArray(masterOnsetCount) { index ->
             val frame = onsetFrames[index]
             var dominantBand = 0
             var bandPeak = Float.NEGATIVE_INFINITY
@@ -197,14 +261,13 @@ object RhythmChartGenerator {
                     dominantBand = candidate
                 }
             }
-            onsetBands[index] = dominantBand
+            dominantBand
         }
 
         // Low-band energy share per onset: expm1 of the raw log band energies recovers the
         // linear magnitude peaks, and the gate reads their share in bands 0..3. Identical to
         // the PC lab's `onset_low_ratio` (pps_core.analyze).
-        val onsetLowRatio = FloatArray(onsetCount)
-        for (index in 0 until onsetCount) {
+        val onsetLowRatio = FloatArray(masterOnsetCount) { index ->
             val base = onsetFrames[index] * N_BANDS
             var low = 0.0
             var total = 0.0
@@ -213,7 +276,7 @@ object RhythmChartGenerator {
                 total += linear
                 if (candidate < 4) low += linear
             }
-            onsetLowRatio[index] = if (total > 0.0) (low / total).toFloat() else 0f
+            if (total > 0.0) (low / total).toFloat() else 0f
         }
 
         // --- 5. tempo: autocorrelation + octave arbitration ---
@@ -240,7 +303,7 @@ object RhythmChartGenerator {
 
         // --- 6. beat grid: both variants are produced so the master can offer either ---
         // The classic grid is cheap (comb-fold phase); the tracked grid is the expensive half.
-        val classicTiming = listOf(
+        val classicTiming = if (keepMasterEvidence) listOf(
             classicTimingPoint(
                 novn = novn,
                 fps = fps,
@@ -253,9 +316,10 @@ object RhythmChartGenerator {
                 sampleRate = sampleRate,
                 extraOffsetMs = params.extraOffsetMs,
             ),
-        )
+        ) else emptyList()
         // The peak list is the phase evidence for the grid's beat-vs-offbeat arbitration.
         val evidenceTimesMs = DoubleArray(onsetCount) { frameToMs(onsetFrames[it], sampleRate) }
+        val evidenceStrength = onsetStrength.copyOf(onsetCount)
         val trackedTiming = RhythmBeatTracker.estimateTiming(
             pcmMono = pcmMono,
             sampleRate = sampleRate,
@@ -263,7 +327,7 @@ object RhythmChartGenerator {
             durationMs = totalMs,
             extraOffsetMs = params.extraOffsetMs,
             onsetTimesMs = evidenceTimesMs,
-            onsetStrengths = onsetStrength.copyOf(onsetCount),
+            onsetStrengths = evidenceStrength,
             onProgress = { onProgress(0.93f + 0.03f * it) },
             isCancelled = isCancelled,
         ).timing
@@ -274,39 +338,18 @@ object RhythmChartGenerator {
         }
         if (isCancelled()) throw CancellationException("Chart generation cancelled")
 
-        // --- 7. loudness evidence for derivation ---
-        // The master keeps every onset; loudness / density filtering moved to derivation
-        // (`RhythmDeriveFilters`). The stored cutoffs still come from the full-song envelope,
-        // not from the onset set, so a derived filter reproduces a generation-time one exactly.
-        val (rmsTimes, rmsValues) = rmsEnvelope(pcmMono, sampleRate, RMS_WINDOW_MS)
-        val onsetRms = FloatArray(onsetCount) { index ->
-            interpolate(
-                time = frameToMs(onsetFrames[index], sampleRate),
-                times = rmsTimes,
-                values = rmsValues,
-            ).toFloat()
-        }
-        val rmsThresholds = RMS_PERCENTILES.map { cutoff ->
-            RhythmRmsThreshold(cutoff, percentile(rmsValues, cutoff / 100.0).toFloat())
-        }
-        onProgress(0.97f)
-
-        return DspAnalysis(
+        return BeatAnalysis(
             onsetTimesMs = evidenceTimesMs,
-            onsetStrength = onsetStrength.copyOf(onsetCount),
-            onsetBands = onsetBands.copyOf(onsetCount),
-            onsetRms = onsetRms,
-            onsetLowRatio = onsetLowRatio.copyOf(onsetCount),
+            onsetStrength = evidenceStrength,
+            onsetBands = onsetBands,
+            onsetLowRatio = onsetLowRatio,
             timing = timing,
             classicTiming = classicTiming,
-            rmsThresholds = rmsThresholds,
             beatMs = beatMs,
             durationMs = totalMs,
             detectedBpm = detectedBpm,
             usedBpm = usedBpm,
             octaveCorrection = octaveCorrection,
-            peakCount = onsetCount,
-            startedAtMs = startedAt,
         )
     }
 

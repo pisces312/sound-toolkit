@@ -6,6 +6,7 @@ package io.github.pisces312.rhythm
 
 import kotlin.math.abs
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -13,6 +14,29 @@ class RhythmChartGeneratorTest {
 
     private val sampleRate = 44100
     private val durationSeconds = 20.0
+
+    @Test
+    fun timingOnlyMatchesTheFullAnalysis() {
+        val durationMs = 8_000
+        for (rate in listOf(16_000, 22_050, 44_100, 48_000)) {
+            val audio = RhythmTestAudio.drumLoop(durationMs / 1000.0, rate)
+            for (params in listOf(RhythmAnalysisParams(), RhythmAnalysisParams(126.0, -35))) {
+                val full = RhythmChartGenerator.analyze(audio, rate, durationMs, params)
+                assertEquals(full.timing, RhythmChartGenerator.analyzeTiming(audio, rate, durationMs, params))
+            }
+        }
+    }
+
+    @Test
+    fun timingOnlyRejectsSilenceAndHonorsCancellation() {
+        val audio = FloatArray(sampleRate * 2)
+        assertThrows(RhythmGenerationException::class.java) {
+            RhythmChartGenerator.analyzeTiming(audio, sampleRate, 2_000)
+        }
+        assertThrows(kotlin.coroutines.cancellation.CancellationException::class.java) {
+            RhythmChartGenerator.analyzeTiming(audio, sampleRate, 2_000, isCancelled = { true })
+        }
+    }
 
     private fun generate(
         params: RhythmChartGenParams = RhythmChartGenParams(),

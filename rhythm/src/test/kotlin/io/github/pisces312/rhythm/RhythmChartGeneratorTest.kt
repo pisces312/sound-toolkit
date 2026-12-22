@@ -23,6 +23,7 @@ class RhythmChartGeneratorTest {
             for (params in listOf(RhythmAnalysisParams(), RhythmAnalysisParams(126.0, -35))) {
                 val full = RhythmChartGenerator.analyze(audio, rate, durationMs, params)
                 assertEquals(full.timing, RhythmChartGenerator.analyzeTiming(audio, rate, durationMs, params))
+                assertEquals(full.beatGrid, RhythmChartGenerator.analyzeBeatGrid(audio, rate, durationMs, params))
             }
         }
     }
